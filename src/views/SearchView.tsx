@@ -156,9 +156,7 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
     }
   };
 
-  const platforms = ['All', 'Carousell', 'Depop', 'Poshmark', 'ThredUp', 'Vestiaire', 'eBay'].map(platform => (
-    <span key={platform} style={{ color: 'rgba(253,249,245,1)',   }}>{platform}</span>
-  ));
+  const platforms = ['All', 'Carousell', 'Depop', 'Poshmark', 'ThredUp', 'Vestiaire', 'eBay'];
 
   // Filter results based on selected platform
   const filteredResults = selectedPlatform === 'All' 
@@ -183,7 +181,7 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
   onChange={(e) => setSearchQuery(e.target.value)}
   placeholder='Try "coastal granddaughter core" or "vintage leather jacket"'  
   className="ffinput w-full pl-12 pr-12 py-4 bg-white rounded-xl focus:outline-none focus:ring-2 focus:border-transparent text-slate-900 placeholder-slate-400"
-  style={{ border: '1px solid rgb(45, 80, 22)', focusRing: 'rgb(45, 80, 22)', color: 'rgb(45, 80, 22)',    }}
+  style={{ border: '1px solid rgb(45, 80, 22)', color: 'rgb(45, 80, 22)',    }}
 />
           <button
             type="button"

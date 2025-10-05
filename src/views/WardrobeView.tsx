@@ -31,9 +31,7 @@ export default function WardrobeView() {
     }
   };
 
-  const categories = ['All', 'Tops', 'Bottoms', 'Dresses', 'Outerwear', 'Shoes', 'Accessories'].map(category => (
-    <span key={category} style={{ color: 'rgba(255, 251, 247, 1)',  }}>{category}</span>
-  ));
+  const categories = ['All', 'Tops', 'Bottoms', 'Dresses', 'Outerwear', 'Shoes', 'Accessories'];
   const [selectedCategory, setSelectedCategory] = useState('All');
 
   const filteredItems = selectedCategory === 'All'
