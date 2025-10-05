@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Search, Sparkles, Filter, Heart, AlertCircle, X, Tag, ShoppingCart} from 'lucide-react';
-import { searchCarousell } from '../lib/carousellApi';
-import { useSearch, type UnifiedSearchResult } from '../contexts/SearchContext';
+import { Search, Sparkles, Filter, Heart, AlertCircle } from 'lucide-react';
+import { searchCarousell, type CarousellSearchResult } from '../lib/carousellApi';
+import { useSearch } from '../contexts/SearchContext';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
-import { enhanceSearchWithSemantics, type SemanticSearchResult } from '../lib/geminiApi';
 
-type SearchResult = UnifiedSearchResult;
+type SearchResult = CarousellSearchResult;
 
 type SearchViewProps = {
   onProductClick: (productId: string) => void;
@@ -19,8 +18,7 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
     currentSearchQuery, 
     setCurrentSearchQuery,
     selectedPlatform,
-    setSelectedPlatform,
-    forYouRecommendations 
+    setSelectedPlatform 
   } = useSearch();
   const { user } = useAuth();
   
@@ -30,17 +28,6 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
   const [similarItemsInCloset, setSimilarItemsInCloset] = useState(3);
   const [error, setError] = useState<string | null>(null);
   const [favoriteItems, setFavoriteItems] = useState<Set<string>>(new Set());
-  const [showFilters, setShowFilters] = useState(false);
-  const [filters, setFilters] = useState({
-    priceRange: { min: '', max: '' },
-    category: '',
-    condition: '',
-    color: '',
-    brand: '',
-    size: ''
-  });
-  const [semanticData, setSemanticData] = useState<SemanticSearchResult | null>(null);
-  const [useSemanticSearch, setUseSemanticSearch] = useState(true);
 
   // Load favorite items on mount
   useEffect(() => {
@@ -118,30 +105,11 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
     setIsSearching(true);
     setShowCheckCloset(false);
     setError(null);
-    setSemanticData(null);
-
 
     try {
-      let allResults: UnifiedSearchResult[] = [];
-      let queryToSearch = searchQuery.trim();
-      if (useSemanticSearch) {
-        try {
-          const semanticResult = await enhanceSearchWithSemantics({ query: searchQuery.trim() });
-          setSemanticData(semanticResult);
-          queryToSearch = semanticResult.enhancedQuery;
-        } catch (semanticError) {
-          console.error('Semantic search error:', semanticError);
-        }
-      }
-      if (selectedPlatform === 'All' || selectedPlatform === 'Carousell') {
-        try {
-          const carousellResults = await searchCarousell(queryToSearch);
-          allResults = [...allResults, ...carousellResults];
-        } catch (carousellError) {
-          console.error('Carousell search error:', carousellError);
-        }
-      }
-
+      // Call the Carousell API (no rate limiting)
+      const carousellResults = await searchCarousell(searchQuery.trim());
+      
       // Check if user is searching for items they might already have
       if (searchQuery.toLowerCase().includes('black blazer') ||
           searchQuery.toLowerCase().includes('blazer')) {
@@ -150,7 +118,7 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
       }
 
       // Update context with results
-      setSearchResults(allResults);
+      setSearchResults(carousellResults);
       setCurrentSearchQuery(searchQuery.trim());
       
       // Reload favorites to include new results
@@ -188,111 +156,40 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
     }
   };
 
-  // Apply filters to search results
-  const applyFilters = (items: SearchResult[], currentFilters: typeof filters): SearchResult[] => {
-    return items.filter(item => {
-      // Price range filter
-      if (currentFilters.priceRange.min && item.price < parseFloat(currentFilters.priceRange.min)) {
-        return false;
-      }
-      if (currentFilters.priceRange.max && item.price > parseFloat(currentFilters.priceRange.max)) {
-        return false;
-      }
-      
-      // Category filter
-      if (currentFilters.category && item.category && 
-          !item.category.toLowerCase().includes(currentFilters.category.toLowerCase())) {
-        return false;
-      }
-      
-      // Condition filter
-      if (currentFilters.condition && item.condition && 
-          !item.condition.toLowerCase().includes(currentFilters.condition.toLowerCase())) {
-        return false;
-      }
-      
-      // Color filter
-      if (currentFilters.color && item.color && 
-          !item.color.toLowerCase().includes(currentFilters.color.toLowerCase())) {
-        return false;
-      }
-      
-      // Brand filter
-      if (currentFilters.brand && item.brand && 
-          !item.brand.toLowerCase().includes(currentFilters.brand.toLowerCase())) {
-        return false;
-      }
-      
-      // Size filter
-      if (currentFilters.size && item.size && 
-          !item.size.toLowerCase().includes(currentFilters.size.toLowerCase())) {
-        return false;
-      }
-      
-      return true;
-    });
-  };
+  const platforms = ['All', 'Carousell', 'Depop', 'Poshmark', 'ThredUp', 'Vestiaire', 'eBay'].map(platform => (
+    <span key={platform} style={{ color: 'rgba(253,249,245,1)',   }}>{platform}</span>
+  ));
 
-  // Clear all filters
-  const clearFilters = () => {
-    setFilters({
-      priceRange: { min: '', max: '' },
-      category: '',
-      condition: '',
-      color: '',
-      brand: '',
-      size: ''
-    });
-  };
-
-  // Check if any filters are active
-  const hasActiveFilters = () => {
-    return filters.priceRange.min || filters.priceRange.max || 
-           filters.category || filters.condition || filters.color || 
-           filters.brand || filters.size;
-  };
-
-  const platforms = ['For You', 'All', 'Carousell', 'Depop', 'Poshmark', 'ThredUp', 'Vestiaire', 'eBay'];
-
-  // Filter results based on selected platform and additional filters
-  const filteredResults = selectedPlatform === 'For You' 
-    ? applyFilters(forYouRecommendations, filters)
-    : selectedPlatform === 'All' 
-    ? applyFilters(searchResults, filters)
-    : applyFilters(searchResults.filter((item: SearchResult) => item.platform === selectedPlatform), filters);
+  // Filter results based on selected platform
+  const filteredResults = selectedPlatform === 'All' 
+    ? searchResults 
+    : searchResults.filter((item: SearchResult) => item.platform === selectedPlatform);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6">
+    <div className="max-w-7xl mx-auto px-4 py-6" style={{ backgroundColor: 'rgba(253, 249, 245, 1)' }}>
       <div className="mb-6">
-        <h2 className="text-2xl font-bold text-slate-900 mb-2">Style Semantics Search</h2>
-        <p className="text-slate-600">
+        <h2 className="text-2xl font-bold text-slate-900 mb-2" style={{ color: 'rgb(45, 80, 22)',   }}>Style Semantics Search</h2>
+        <p className="text-slate-600" style={{ fontFamily: 'var(--font-tangerine)', color: 'rgb(45, 80, 22)', fontSize: '1.75rem' }}>
           Search with natural language or trendy references
         </p>
       </div>
 
       <form onSubmit={handleSearch} className="mb-6">
         <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder='Try "coastal granddaughter core" or "vintage leather jacket"'
-            className="w-full pl-12 pr-12 py-4 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-400 focus:border-transparent text-slate-900 placeholder-slate-400"
-          />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" style={{ color: 'rgb(242,109,22)' }} />
+         <input
+  type="text"
+  value={searchQuery}
+  onChange={(e) => setSearchQuery(e.target.value)}
+  placeholder='Try "coastal granddaughter core" or "vintage leather jacket"'  
+  className="ffinput w-full pl-12 pr-12 py-4 bg-white rounded-xl focus:outline-none focus:ring-2 focus:border-transparent text-slate-900 placeholder-slate-400"
+  style={{ border: '1px solid rgb(45, 80, 22)', focusRing: 'rgb(45, 80, 22)', color: 'rgb(45, 80, 22)',    }}
+/>
           <button
             type="button"
-            onClick={() => setShowFilters(true)}
-            className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-lg transition ${
-              hasActiveFilters() 
-                ? 'bg-slate-900 text-white hover:bg-slate-800' 
-                : 'hover:bg-slate-100 text-slate-600'
-            }`}
+            className="absolute right-3 top-1/2 -translate-y-1/2 p-2 hover:bg-slate-100 rounded-lg transition"
           >
-            <Filter className="w-5 h-5" />
-            {hasActiveFilters() && (
-              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full"></span>
-            )}
+            <Filter className="w-5 h-5 text-slate-600" style={{ color: 'rgb(242,109,22)' }} />
           </button>
         </div>
       </form>
@@ -300,65 +197,15 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
       <div className="flex gap-2 overflow-x-auto pb-4 mb-6">
         {platforms.map((platform) => (
           <button
-            key={platform}
-            onClick={() => setSelectedPlatform(platform)}
-            className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${
-              selectedPlatform === platform
-                ? 'bg-slate-900 text-white'
-                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            {platform}
-          </button>
+  key={platform}
+  onClick={() => setSelectedPlatform(platform)}
+  className="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition text-white"
+  style={{ backgroundColor: 'rgb(45, 80, 22)' }}
+>
+  {platform}
+</button>
         ))}
       </div>
-
-      {/* Active Filters Summary */}
-      {hasActiveFilters() && (
-        <div className="flex flex-wrap gap-2 mb-4">
-          {filters.priceRange.min && (
-            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-              Min: ${filters.priceRange.min}
-            </span>
-          )}
-          {filters.priceRange.max && (
-            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-              Max: ${filters.priceRange.max}
-            </span>
-          )}
-          {filters.category && (
-            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-              {filters.category}
-            </span>
-          )}
-          {filters.condition && (
-            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-              {filters.condition}
-            </span>
-          )}
-          {filters.color && (
-            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-              {filters.color}
-            </span>
-          )}
-          {filters.brand && (
-            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-              {filters.brand}
-            </span>
-          )}
-          {filters.size && (
-            <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm">
-              Size: {filters.size}
-            </span>
-          )}
-          <button
-            onClick={clearFilters}
-            className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm hover:bg-red-200 transition"
-          >
-            Clear All
-          </button>
-        </div>
-      )}
 
       {error && (
         <div className="mb-6 bg-red-50 border border-red-200 rounded-xl p-4">
@@ -372,41 +219,6 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
         </div>
       )}
 
-      {semanticData && (
-        <div className="mb-6 bg-gradient-to-r from-[#4a5c3a]/10 to-[#5a6d47]/10 border border-[#9d8566]/30 rounded-2xl p-6">
-          <div className="flex items-start gap-3 mb-4">
-            <Sparkles className="w-5 h-5 text-[#4a5c3a] mt-0.5 flex-shrink-0" />
-            <div className="flex-1">
-              <h3 className="font-semibold text-slate-900 mb-1">AI Search Understanding</h3>
-              <p className="text-sm text-slate-700 mb-3">
-                {semanticData.enhancedQuery !== searchQuery
-                  ? `Searching for: "${semanticData.enhancedQuery}"`
-                  : 'Analyzing your search with AI insights'
-                }
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-                {semanticData.keywords.slice(0, 5).map((keyword, idx) => (
-                  <span key={idx} className="inline-flex items-center gap-1 text-xs bg-white text-slate-700 px-3 py-1.5 rounded-full border border-slate-200">
-                    <Tag className="w-3 h-3" />
-                    {keyword}
-                  </span>
-                ))}
-                {semanticData.styles.slice(0, 3).map((style, idx) => (
-                  <span key={`style-${idx}`} className="text-xs bg-[#9d8566]/20 text-[#4a5c3a] px-3 py-1.5 rounded-full border border-[#9d8566]/30 font-medium">
-                    {style}
-                  </span>
-                ))}
-                {semanticData.colors.slice(0, 3).map((color, idx) => (
-                  <span key={`color-${idx}`} className="text-xs bg-slate-100 text-slate-700 px-3 py-1.5 rounded-full">
-                    {color}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
       {showCheckCloset && (
         <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4">
           <div className="flex items-start gap-3">
@@ -433,54 +245,34 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
         </div>
       ) : filteredResults.length === 0 && searchResults.length === 0 ? (
         <div className="text-center py-20">
-          <Search className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-slate-900 mb-2">
+          <Search className="w-16 h-16 text-slate-300 mx-auto mb-4" style={{ color: 'rgb(242,109,22)' }} />
+          <h3 className="text-lg font-semibold text-slate-900 mb-2" style={{    color: 'rgb(45 80 22)' }}>
             Start Your Search
           </h3>
-          <p className="text-slate-600 max-w-md mx-auto">
+          <p className="text-slate-600 max-w-md mx-auto" style={{ fontFamily: 'var(--font-tangerine)', color: 'rgb(45, 80, 22)', fontSize: '1.5rem' }}>
             Use natural language to describe what you're looking for. Try "coastal granddaughter core" or "vintage leather jacket"
           </p>
         </div>
       ) : filteredResults.length === 0 ? (
-        <div className="text-center py-20">
+        <div className="text-center py-20" style={{ color: 'rgb(242,109,22)' }}>
           <Search className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-slate-900 mb-2">
-            {selectedPlatform === 'For You' 
-              ? 'Building Your Recommendations' 
-              : 'No Results Found'
-            }
+          <h3 className="text-lg font-semibold text-slate-900 mb-2" style={{    color: 'rgb(45 80 22)' }}>
+            No Results Found
           </h3>
-          <p className="text-slate-600 max-w-md mx-auto">
-            {selectedPlatform === 'For You' 
-              ? 'Add more items to your wardrobe to get personalized recommendations based on your style preferences.' 
-              : `No items found for "${selectedPlatform}". Try selecting "All" platforms or a different platform.`
-            }
+          <p className="text-slate-600 max-w-md mx-auto" style={{ fontFamily: 'var(--font-tangerine)', color: 'rgb(45, 80, 22)', fontSize: '1.5rem' }}>
+            No items found for "{selectedPlatform}". Try selecting "All" platforms or a different platform.
           </p>
         </div>
       ) : (
         <div>
           <div className="flex items-center justify-between mb-4">
-            <p className="text-slate-600">
-              {selectedPlatform === 'For You' ? (
-                <>
-                  <strong>{filteredResults.length}</strong> personalized picks based on your wardrobe
-                  {hasActiveFilters() && <span className="text-slate-500"> (filtered)</span>}
-                </>
-              ) : (
-                <>
-                  {hasActiveFilters() ? 'Filtered' : 'Top'} <strong>{filteredResults.length}</strong> results
-                  {selectedPlatform !== 'All' && ` from ${selectedPlatform}`}
-                </>
-              )}
+            <p className="text-slate-600" style={{    color: 'rgb(45, 80, 22)' }}>
+              Top <strong>{filteredResults.length}</strong> results
+              {selectedPlatform !== 'All' && ` from ${selectedPlatform}`}
             </p>
-            <div className="flex items-center gap-2 text-sm text-slate-600">
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {selectedPlatform === 'For You' 
-                  ? 'Based on your style' 
-                  : 'Sorted by relevance'
-                }
-              </span>
+            <div className="flex items-center gap-2 text-sm text-slate-600" style={{ color: 'rgb(45, 80, 22)', fontFamily: 'var(--font-tangerine)', fontSize: '1.25rem' }}>
+              <Sparkles className="w-4 h-4" style={{ color: 'rgb(242,109,22)' }} />
+              <span>Sorted by relevance</span>
             </div>
           </div>
 
@@ -510,207 +302,28 @@ export default function SearchView({ onProductClick }: SearchViewProps) {
                         className={`w-4 h-4 ${
                           favoriteItems.has(item.id) 
                             ? 'text-red-500 fill-red-500' 
-                            : 'text-slate-700'
-                        }`} 
+                            : 'text-slate-700' 
+                        }`} style={{color: 'rgb(242,109,22)'}}
                       />
                     </button>
                   </div>
                   <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black to-transparent p-3">
-                    <span className="text-xs text-white font-medium bg-slate-900 bg-opacity-50 px-2 py-1 rounded">
+                    <span className="text-xs text-white font-medium bg-slate-900 bg-opacity-50 px-2 py-1 rounded" style={{    color: 'rgb(251, 251, 251)' }}>
                       {item.platform}
                     </span>
                   </div>
                 </div>
                 <div className="p-3">
-                  <h3 className="font-medium text-slate-900 text-sm mb-1 line-clamp-2">
+                  <h3 className="font-medium text-slate-900 text-sm mb-1 line-clamp-2" style={{    color: 'rgb(45, 80, 22)' }}>
                     {item.name}
                   </h3>
-                  <p className="text-lg font-bold text-slate-900">
+                  <p className="text-lg font-bold text-slate-900" style={{ fontFamily: 'var(--font-tangerine)', color: 'rgb(242, 109, 22)', fontSize: '1.75rem' }}>
                     {item.currency === 'SGD' ? 'S$' : '$'}{item.price}
                   </p>
-                  <p className="text-xs text-slate-500 mt-1  mb-3">{item.currency}</p>
-                 {item.url && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        window.open(item.url, '_blank');
-                      }}
-                      className="w-full bg-slate-900 text-white text-xs font-medium py-2 rounded-lg hover:bg-slate-800 transition flex items-center justify-center gap-1.5"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5" />
-                      Shop Now
-                    </button>
-                  )}
+                  <p className="text-xs text-slate-500 mt-1" style={{    color: 'rgb(45, 80, 22)' }}>{item.currency}</p>
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-      )}
-
-      {/* Filter Modal */}
-      {showFilters && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-semibold text-slate-900">Filter Results</h3>
-                <button
-                  onClick={() => setShowFilters(false)}
-                  className="text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-
-              <div className="space-y-6">
-                {/* Price Range */}
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Price Range
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="number"
-                      placeholder="Min"
-                      value={filters.priceRange.min}
-                      onChange={(e) => setFilters(prev => ({
-                        ...prev,
-                        priceRange: { ...prev.priceRange, min: e.target.value }
-                      }))}
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-slate-400"
-                    />
-                    <input
-                      type="number"
-                      placeholder="Max"
-                      value={filters.priceRange.max}
-                      onChange={(e) => setFilters(prev => ({
-                        ...prev,
-                        priceRange: { ...prev.priceRange, max: e.target.value }
-                      }))}
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-slate-400"
-                    />
-                  </div>
-                </div>
-
-                {/* Category */}
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Category
-                  </label>
-                  <select
-                    value={filters.category}
-                    onChange={(e) => setFilters(prev => ({ ...prev, category: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-slate-400"
-                  >
-                    <option value="">All Categories</option>
-                    <option value="tops">Tops</option>
-                    <option value="bottoms">Bottoms</option>
-                    <option value="dresses">Dresses</option>
-                    <option value="outerwear">Outerwear</option>
-                    <option value="shoes">Shoes</option>
-                    <option value="accessories">Accessories</option>
-                    <option value="knitwear">Knitwear</option>
-                  </select>
-                </div>
-
-                {/* Condition */}
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Condition
-                  </label>
-                  <select
-                    value={filters.condition}
-                    onChange={(e) => setFilters(prev => ({ ...prev, condition: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-slate-400"
-                  >
-                    <option value="">Any Condition</option>
-                    <option value="new">New</option>
-                    <option value="like new">Like New</option>
-                    <option value="good">Good</option>
-                    <option value="fair">Fair</option>
-                    <option value="used">Used</option>
-                  </select>
-                </div>
-
-                {/* Color */}
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Color
-                  </label>
-                  <select
-                    value={filters.color}
-                    onChange={(e) => setFilters(prev => ({ ...prev, color: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-slate-400"
-                  >
-                    <option value="">Any Color</option>
-                    <option value="black">Black</option>
-                    <option value="white">White</option>
-                    <option value="blue">Blue</option>
-                    <option value="red">Red</option>
-                    <option value="green">Green</option>
-                    <option value="yellow">Yellow</option>
-                    <option value="pink">Pink</option>
-                    <option value="purple">Purple</option>
-                    <option value="brown">Brown</option>
-                    <option value="gray">Gray</option>
-                    <option value="navy">Navy</option>
-                    <option value="cream">Cream</option>
-                  </select>
-                </div>
-
-                {/* Brand */}
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Brand
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Enter brand name"
-                    value={filters.brand}
-                    onChange={(e) => setFilters(prev => ({ ...prev, brand: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-slate-400"
-                  />
-                </div>
-
-                {/* Size */}
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Size
-                  </label>
-                  <select
-                    value={filters.size}
-                    onChange={(e) => setFilters(prev => ({ ...prev, size: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-400 focus:border-slate-400"
-                  >
-                    <option value="">Any Size</option>
-                    <option value="xs">XS</option>
-                    <option value="s">S</option>
-                    <option value="m">M</option>
-                    <option value="l">L</option>
-                    <option value="xl">XL</option>
-                    <option value="xxl">XXL</option>
-                    <option value="one size">One Size</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex gap-3 pt-6 mt-6 border-t border-slate-200">
-                <button
-                  onClick={clearFilters}
-                  className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition"
-                >
-                  Clear All
-                </button>
-                <button
-                  onClick={() => setShowFilters(false)}
-                  className="flex-1 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 transition"
-                >
-                  Apply Filters
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}
