@@ -49,9 +49,7 @@ export default function FavoritesView({ onProductClick, onVirtualTryOnClick }: F
     }
   };
 
-  const platforms = ['All', 'Depop', 'Poshmark', 'ThredUp', 'Vestiaire', 'eBay'].map(platform => (
-    <span key={platform} style={{ color: 'rgba(255, 251, 247, 1)',   }}>{platform}</span>
-  ));
+  const platforms = ['All', 'Depop', 'Poshmark', 'ThredUp', 'Vestiaire', 'eBay'];
   const [selectedPlatform, setSelectedPlatform] = useState('All');
 
   const filteredFavorites = selectedPlatform === 'All'
